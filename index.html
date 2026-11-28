@@ -58,10 +58,18 @@ input, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid v
 .problems { list-style: none; padding: 0; margin: 0; }
 .problems li { border-left: 3px solid var(--warn); padding: 4px 0 4px 10px; margin: 8px 0; }
 .problems li.bad { border-color: var(--bad); }
-.panel { display: flex; gap: 6px; overflow-x: auto; padding: 10px; background: #2b3036; border-radius: 10px; }
-.sock { flex: 1 0 56px; text-align: center; color: #dfe3e8; font-size: .72rem; }
-.sock i { display: block; height: 30px; border-radius: 4px; border: 2px solid #6b7480; background: #1b1f24; margin-bottom: 4px; }
-.sock.up i { border-color: #4ade80; } .sock.used i { background: #3a4048; }
+/* The sniffer's front panel: one drawn socket per port (USB-A or RJ45), always on a dark "case". */
+.panel { display: flex; gap: 4px; overflow-x: auto; padding: 12px 8px 8px; background: #2b3036; border-radius: 10px; }
+.sock { flex: 1 0 52px; text-align: center; color: #dfe3e8; font-size: .72rem; line-height: 1.25; }
+.sock svg { display: block; width: 100%; max-width: 64px; height: 40px; margin: 0 auto 4px; overflow: visible; }
+.sock .body { fill: #15181c; stroke: #6b7480; stroke-width: 2; }
+.sock .pins { stroke: #8a929c; stroke-width: 1.4; }
+.sock .tongue { fill: #6b7480; }
+.sock.up .body { stroke: #4ade80; }
+.sock.app .body { stroke: #facc15; stroke-width: 3; filter: drop-shadow(0 0 4px rgba(250,204,21,.75)); }
+.sock.unused { opacity: .55; }
+.sock .app-note { display: block; color: #facc15; font-weight: 600; font-size: .66rem; margin-top: 2px; }
+.tag.app { background: #facc15; color: #1a1400; font-weight: 600; }
 .port { border-top: 1px solid var(--line); padding: 10px 0; }
 .port:first-of-type { border-top: 0; }
 .port-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -149,7 +157,8 @@ ul.plain { padding-left: 1.1rem; margin: 6px 0; }
   <section id="tab-cabling" class="tab" hidden>
     <div class="card">
       <h2>How to plug in the sniffer</h2>
-      <p class="muted">The sniffer's ports, left to right as on its front. A green socket has a working cable.</p>
+      <p class="muted">The sniffer's ports, left to right as on its front. <span class="ok">Green</span>: a working cable.
+        <b style="color:#caa000">Yellow</b>: the Bluetooth adapter this app is connected through: don't unplug it.</p>
       <div class="panel" id="panel"></div>
       <div id="ports"></div>
     </div>
@@ -434,17 +443,38 @@ function setAI(open) {
 }
 
 // ---------- Cabling ----------
+// Socket drawings, seen from the front: USB-A (flat slot with its plastic tongue) and RJ45 (jack with the
+// clip notch at the bottom and 8 contacts at the top).
+const SOCKET = {
+  usb: `<svg viewBox="0 0 56 40" aria-hidden="true"><rect class="body" x="4" y="11" width="48" height="18" rx="2"/>
+        <rect class="tongue" x="9" y="14.5" width="38" height="5" rx="1"/></svg>`,
+  rj45: `<svg viewBox="0 0 56 40" aria-hidden="true"><path class="body" d="M8 4h40v24h-12v6h-16v-6h-12z"/>
+        <path class="pins" d="M15.5 7v6M19.5 7v6M23.5 7v6M27.5 7v6M31.5 7v6M35.5 7v6M39.5 7v6M43.5 7v6"/></svg>`,
+};
+
+function portState(p) {
+  if (p.app_link) return ["app", "In use by this app · don't unplug"];
+  if (p.keep) return ["up", "Keep plugged in"];
+  if (p.up) return ["up", "connected"];
+  return ["down", p.optional ? "not in use" : "no cable"];
+}
+
 async function loadCabling() {
   try {
     const c = await request("cabling");
-    $("panel").innerHTML = c.ports.map((p) =>
-      `<div class="sock ${p.up ? "up" : ""} ${p.unused ? "" : "used"}"><i></i>${esc(p.label)}${p.printed ? "<br>" + esc(p.printed) : ""}</div>`).join("");
-    $("ports").innerHTML = c.ports.filter((p) => !p.unused).map((p) => `
-      <div class="port"><div class="port-head"><b>${esc(p.label)}</b>
-        <span class="tag ${p.up ? "up" : "down"}">${p.up ? "connected" : p.optional ? "not in use" : "no cable"}</span>
+    $("panel").innerHTML = c.ports.map((p) => {
+      const cls = [p.app_link ? "app" : p.up ? "up" : "", p.unused ? "unused" : ""].join(" ");
+      return `<div class="sock ${cls}">${SOCKET[p.kind] || SOCKET.rj45}${esc(p.label)}${p.printed ? "<br>" + esc(p.printed) : ""}`
+        + (p.app_link ? '<span class="app-note">App link<br>keep in</span>' : "") + "</div>";
+    }).join("");
+    $("ports").innerHTML = c.ports.filter((p) => !p.unused).map((p) => {
+      const [cls, text] = portState(p);
+      return `<div class="port"><div class="port-head"><b>${esc(p.label)}</b>
+        <span class="tag ${cls}">${esc(text)}</span>
         ${p.optional ? '<span class="tag">optional</span>' : ""}</div>
         <div>${esc(p.what)}</div><div class="muted small">${esc(p.how)}</div>
-        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</div>`).join("");
+        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</div>`;
+    }).join("");
   } catch (err) { $("ports").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 }
 
