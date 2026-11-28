@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Network Sniffer</title>
+<meta name="theme-color" content="#0b5cad">
+<style>
+:root {
+  --bg: #f3f5f8; --card: #ffffff; --fg: #18202b; --muted: #5f6b7a; --line: #dde2e8;
+  --accent: #0b5cad; --accent-fg: #ffffff; --ok: #157f3b; --warn: #a75a00; --bad: #b42318; --chip: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --card: #171b22; --fg: #e7eaee; --muted: #9aa3ae; --line: #2a303a;
+    --accent: #5aa2f0; --accent-fg: #08111c; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --chip: #222831;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --card: #171b22; --fg: #e7eaee; --muted: #9aa3ae; --line: #2a303a;
+  --accent: #5aa2f0; --accent-fg: #08111c; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --chip: #222831;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; background: var(--accent); color: var(--accent-fg); }
+header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+header .dot { width: 10px; height: 10px; border-radius: 50%; background: #9aa3ae; }
+header .dot.on { background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.3); }
+main { max-width: 640px; margin: 0 auto; padding: 16px 16px 160px; }   /* room for the tab bar + AI button */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+h3 { font-size: .95rem; margin: 14px 0 6px; }
+p { margin: 6px 0; }
+.muted { color: var(--muted); font-size: .9rem; }
+.small { font-size: .82rem; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+button { font: inherit; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+  border-radius: 10px; padding: 10px 16px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+input, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--fg); }
+.pin { font-size: 1.6rem; letter-spacing: .5em; text-align: center; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.big-status { display: flex; align-items: center; gap: 12px; }
+.big-status .light { width: 18px; height: 18px; border-radius: 50%; flex: none; background: var(--muted); }
+.light.ok { background: var(--ok); } .light.bad { background: var(--bad); } .light.warn { background: var(--warn); }
+.big-status strong { font-size: 1.2rem; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; }
+.kv div { background: var(--chip); border-radius: 10px; padding: 8px 10px; }
+.kv b { display: block; font-size: 1.15rem; }
+.k { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: .85rem; }
+.problems { list-style: none; padding: 0; margin: 0; }
+.problems li { border-left: 3px solid var(--warn); padding: 4px 0 4px 10px; margin: 8px 0; }
+.problems li.bad { border-color: var(--bad); }
+.panel { display: flex; gap: 6px; overflow-x: auto; padding: 10px; background: #2b3036; border-radius: 10px; }
+.sock { flex: 1 0 56px; text-align: center; color: #dfe3e8; font-size: .72rem; }
+.sock i { display: block; height: 30px; border-radius: 4px; border: 2px solid #6b7480; background: #1b1f24; margin-bottom: 4px; }
+.sock.up i { border-color: #4ade80; } .sock.used i { background: #3a4048; }
+.port { border-top: 1px solid var(--line); padding: 10px 0; }
+.port:first-of-type { border-top: 0; }
+.port-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tag { font-size: .75rem; border-radius: 6px; padding: 1px 7px; background: var(--chip); }
+.tag.up { color: var(--ok); } .tag.down { color: var(--bad); }
+.chat { display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); border-bottom-right-radius: 4px; }
+.msg.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.failed { border-color: var(--bad); }
+.msg p:first-child { margin-top: 0; } .msg p:last-child { margin-bottom: 0; }
+.msg ol, .msg ul { padding-left: 1.2rem; margin: 6px 0; }
+.progress { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.progress span { display: block; height: 100%; background: var(--accent); transition: width .5s; }
+.fab { position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 4;
+  display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 999px; border: 0;
+  background: var(--accent); color: var(--accent-fg); font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.fab svg { width: 22px; height: 22px; }
+.fab-dot { position: absolute; top: 6px; right: 8px; width: 11px; height: 11px; border-radius: 50%;
+  background: #f87171; border: 2px solid var(--accent); }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 5; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-width: 640px; margin: 0 auto;
+  height: min(85vh, 820px); display: flex; flex-direction: column; background: var(--bg);
+  border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.3);
+  transform: translateY(105%); transition: transform .25s ease; visibility: hidden; }
+.sheet.open { transform: none; visibility: visible; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.sheet-head h2 { flex: 1; margin: 0; }
+.small-btn { padding: 6px 12px; font-size: .88rem; }
+.sheet-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sheet-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
+.sheet-foot textarea { min-height: 64px; resize: none; }
+.sheet-foot .row { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+nav.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px 4px 12px; font-size: .78rem;
+  color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+nav.tabs button svg { width: 22px; height: 22px; }
+nav.tabs button[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.switch input { width: 46px; height: 26px; appearance: none; background: var(--line); border-radius: 13px; position: relative;
+  padding: 0; border: 0; cursor: pointer; flex: none; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; transition: left .2s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 23px; }
+.err { color: var(--bad); margin-top: 8px; }
+ul.plain { padding-left: 1.1rem; margin: 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="link-dot" aria-hidden="true"></span>
+  <h1 id="title">Network Sniffer</h1>
+  <button type="button" id="disconnect" hidden style="padding:6px 10px;font-size:.85rem">Disconnect</button>
+</header>
+
+<main>
+  <!-- 1. Connect -->
+  <section id="screen-connect">
+    <div class="card">
+      <h2>Connect to your sniffer</h2>
+      <p>Keep your phone within a few metres of the sniffer, with Bluetooth on, then tap Connect and choose
+        <b id="connect-name">ASUS Sniffer</b> from the list.</p>
+      <div class="row"><button type="button" class="primary" id="connect">Connect</button></div>
+      <p class="err" id="connect-err" hidden></p>
+      <p class="muted small" id="no-bt" hidden>This browser can't use Bluetooth. Open this page in Chrome on Android,
+        Windows or Mac. On iPhone, use the ASUS app.</p>
+    </div>
+  </section>
+
+  <!-- 2. PIN -->
+  <section id="screen-pin" hidden>
+    <div class="card">
+      <h2>Enter the PIN</h2>
+      <p>The 6-digit PIN is on the label on the bottom of the sniffer.</p>
+      <input class="pin" id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-label="PIN">
+      <div class="row"><button type="button" class="primary" id="pin-ok">Continue</button></div>
+      <p class="err" id="pin-err" hidden></p>
+    </div>
+  </section>
+
+  <!-- 3. Tabs -->
+  <section id="tab-cabling" class="tab" hidden>
+    <div class="card">
+      <h2>How to plug in the sniffer</h2>
+      <p class="muted">The sniffer's ports, left to right as on its front. A green socket has a working cable.</p>
+      <div class="panel" id="panel"></div>
+      <div id="ports"></div>
+    </div>
+  </section>
+
+  <section id="tab-network" class="tab" hidden>
+    <div class="card">
+      <div class="big-status"><span class="light" id="net-light"></span>
+        <div><strong id="net-status">…</strong><div class="muted small" id="net-sub"></div></div></div>
+      <div class="kv" id="net-kv"></div>
+    </div>
+    <div class="card" id="net-problems-card" hidden>
+      <h2>Things to look at</h2>
+      <ul class="problems" id="net-problems"></ul>
+      <p class="muted small">Not sure what to do? Ask the AI.</p>
+    </div>
+    <div class="card">
+      <h2>Your Wi-Fi</h2>
+      <div id="wifi"></div>
+    </div>
+    <div class="row"><button type="button" id="net-refresh">Refresh</button><span class="muted small" id="net-updated"></span></div>
+  </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <div class="card">
+      <h2>Bluetooth</h2>
+      <p class="muted">The sniffer's Bluetooth runs this app. It can also use your phone as backup internet when the home
+        internet is down (Bluetooth tethering). This app keeps working either way.</p>
+      <label class="switch row"><input type="checkbox" id="tether-on">
+        <span><b>Use my phone as backup internet</b><br><span class="muted small">Bluetooth tethering</span></span></label>
+      <div id="tether-box" hidden>
+        <h3>Your phone</h3>
+        <div id="tether-state" class="muted"></div>
+        <div class="row" id="tether-actions"></div>
+      </div>
+      <p class="err" id="set-err" hidden></p>
+    </div>
+  </section>
+</main>
+
+<!-- Ask AI: a floating button on every screen; the chat opens as a sheet over what the user is reading. -->
+<button type="button" id="ai-fab" class="fab" hidden aria-controls="ai-sheet" aria-expanded="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 10.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  <span>Ask AI</span><i class="fab-dot" id="ai-dot" hidden></i>
+</button>
+<div class="sheet-backdrop" id="ai-backdrop" hidden></div>
+<section id="ai-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ai-title" aria-hidden="true">
+  <div class="sheet-head">
+    <h2 id="ai-title">Ask the AI</h2>
+    <button type="button" id="ai-new" class="small-btn">New</button>
+    <button type="button" id="ai-close" class="small-btn" aria-label="Close">✕</button>
+  </div>
+  <div class="sheet-body" id="ai-body">
+    <p class="muted" id="ai-intro">Describe what's wrong in your own words, e.g. “Video calls freeze in the bedroom”. The AI
+      looks at what the sniffer measures right now and tells you what you can change. You can close this and keep
+      reading while it works.</p>
+    <div class="chat" id="chat"></div>
+    <div id="ai-running" hidden>
+      <div class="muted small" id="ai-line">Working…</div>
+      <div class="progress"><span id="ai-pct" style="width:5%"></span></div>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <textarea id="ai-input" placeholder="What's the problem?" aria-label="Your question"></textarea>
+    <div class="row"><button type="button" class="primary" id="ai-send">Send</button></div>
+    <p class="err" id="ai-err" hidden></p>
+  </div>
+</section>
+
+<nav class="tabs" id="tabs" hidden aria-label="Sections">
+  <button type="button" data-tab="cabling"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12v3h6v-3M12 15v7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Cabling</button>
+  <button type="button" data-tab="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.7" fill="currentColor"/></svg>My network</button>
+  <button type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Settings</button>
+</nav>
+
+<script>
+"use strict";
+// Talks to the sniffer's Bluetooth service (deploy/sniffer-ble-link): JSON requests and answers in frames of
+// [flag byte (1 = last)] + UTF-8 piece.
+const SVC = "a5e5f000-6f1d-4c3b-9b8e-5a1e0c0de001";
+const RX = "a5e5f001-6f1d-4c3b-9b8e-5a1e0c0de001";
+const TX = "a5e5f002-6f1d-4c3b-9b8e-5a1e0c0de001";
+const INFO = "a5e5f003-6f1d-4c3b-9b8e-5a1e0c0de001";
+const CHUNK = 180;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = (t) => {
+  if (!t) return "never";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 90) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 129600) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " days ago";
+};
+
+const link = { device: null, rx: null, tx: null, nextId: 1, pending: new Map(), inbuf: [], queue: Promise.resolve() };
+
+function onFrame(e) {
+  const v = new Uint8Array(e.target.value.buffer);
+  link.inbuf.push(v.slice(1));
+  if (!(v[0] & 1)) return;
+  const total = link.inbuf.reduce((n, p) => n + p.length, 0), all = new Uint8Array(total);
+  let o = 0;
+  for (const p of link.inbuf) { all.set(p, o); o += p.length; }
+  link.inbuf = [];
+  let msg;
+  try { msg = JSON.parse(new TextDecoder().decode(all)); } catch { return; }
+  const p = link.pending.get(msg.id);
+  if (p) { link.pending.delete(msg.id); clearTimeout(p.timer); p.resolve(msg); }
+}
+
+function request(op, extra = {}) {
+  const id = link.nextId++;
+  const bytes = new TextEncoder().encode(JSON.stringify({ id, op, ...extra }));
+  const answer = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { link.pending.delete(id); reject(new Error("The sniffer didn't answer.")); }, 90000);
+    link.pending.set(id, { resolve, timer });
+  });
+  // One request at a time on the wire, so frames of two requests never interleave.
+  link.queue = link.queue.then(async () => {
+    for (let i = 0; i < bytes.length || i === 0; i += CHUNK) {
+      const piece = bytes.slice(i, i + CHUNK), last = i + CHUNK >= bytes.length;
+      const frame = new Uint8Array(piece.length + 1);
+      frame[0] = last ? 1 : 0; frame.set(piece, 1);
+      await link.rx.writeValueWithResponse(frame);
+      if (last) break;
+    }
+  }).catch(() => {});
+  return answer.then((m) => {
+    if (m.auth) { showScreen("pin"); throw new Error("Enter the PIN again."); }
+    if (!m.ok) throw new Error(m.error || "Failed");
+    return m.data;
+  });
+}
+
+// QR code on the unit's label: https://<page>#u=<last 4 of the Bluetooth address>&p=<PIN>. The #fragment never
+// reaches the web server; it's removed from the address bar right away and kept only for this browser tab.
+const qr = (() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const u = (h.get("u") || "").toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 4);
+  const p = (h.get("p") || "").replace(/\D/g, "").slice(0, 6);
+  if (u || p) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try { sessionStorage.setItem("snifferQr", JSON.stringify({ u, p })); } catch { /* storage blocked */ }
+    return { u, p };
+  }
+  try { return JSON.parse(sessionStorage.getItem("snifferQr")) || {}; } catch { return {}; }
+})();
+if (qr.u) $("connect-name").textContent = "ASUS Sniffer-" + qr.u;
+
+async function connect() {
+  $("connect-err").hidden = true;
+  try {
+    // From a QR code: only this unit appears in the chooser.
+    const filter = qr.u ? { services: [SVC], name: "ASUS Sniffer-" + qr.u } : { services: [SVC] };
+    const device = await navigator.bluetooth.requestDevice({ filters: [filter] });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    link.rx = await svc.getCharacteristic(RX);
+    link.tx = await svc.getCharacteristic(TX);
+    try {
+      const info = JSON.parse(new TextDecoder().decode(await (await svc.getCharacteristic(INFO)).readValue()));
+      if (info.name) $("title").textContent = info.name;
+    } catch { /* name is optional */ }
+    link.tx.addEventListener("characteristicvaluechanged", onFrame);
+    await link.tx.startNotifications();
+    link.device = device;
+    $("link-dot").classList.add("on");
+    $("disconnect").hidden = false;
+    if (qr.p) {
+      try { await request("hello", { pin: qr.p }); showTab(localStorage.getItem("snifferTab") || "cabling"); return; }
+      catch { /* PIN from the QR code didn't work (label for another unit?): ask for it */ }
+    }
+    showScreen("pin");
+  } catch (err) {
+    if (err.name === "NotFoundError") return;   // the user closed the chooser
+    $("connect-err").textContent = "Couldn't connect: " + err.message;
+    $("connect-err").hidden = false;
+  }
+}
+
+function onDisconnected() {
+  $("link-dot").classList.remove("on");
+  $("disconnect").hidden = true;
+  for (const p of link.pending.values()) { clearTimeout(p.timer); p.resolve({ ok: false, error: "Disconnected" }); }
+  link.pending.clear();
+  link.device = null;
+  stopChatPoll();
+  showScreen("connect");
+  $("connect-err").textContent = "The connection to the sniffer was lost. Move closer and connect again.";
+  $("connect-err").hidden = false;
+}
+
+async function sendPin() {
+  $("pin-err").hidden = true;
+  const pin = $("pin").value.trim();
+  try {
+    await request("hello", { pin });
+    $("pin").value = "";
+    showTab(localStorage.getItem("snifferTab") || "cabling");
+  } catch (err) {
+    $("pin-err").textContent = err.message;
+    $("pin-err").hidden = false;
+  }
+}
+
+function showScreen(name) {
+  $("screen-connect").hidden = name !== "connect";
+  $("screen-pin").hidden = name !== "pin";
+  if (name !== "tabs") {
+    document.querySelectorAll(".tab").forEach((t) => (t.hidden = true));
+    $("tabs").hidden = true;
+    $("ai-fab").hidden = true;
+    setAI(false);
+  }
+}
+
+const TABS = { cabling: () => loadCabling(), network: () => loadNetwork(), settings: () => loadSettings() };
+function showTab(name) {
+  if (!TABS[name]) name = "cabling";
+  showScreen("tabs");
+  $("tabs").hidden = false;
+  $("ai-fab").hidden = false;
+  document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== "tab-" + name));
+  document.querySelectorAll("nav.tabs button").forEach((b) => b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  try { localStorage.setItem("snifferTab", name); } catch { /* storage blocked */ }
+  TABS[name]();
+}
+
+// ---------- Settings: Bluetooth tethering switch + phone pairing ----------
+let setTimer = null;
+function renderSettings(s) {
+  const t = s.tether;
+  clearTimeout(setTimer);
+  $("tether-on").checked = !!t.enabled;
+  $("tether-on").disabled = !t.available;
+  $("tether-box").hidden = !t.enabled && !t.pairing_left;
+  let state, actions = "";
+  if (!t.available) state = "Bluetooth tethering isn't available on this sniffer.";
+  else if (t.pairing_left) {
+    state = `<b>Pairing is open for ${t.pairing_left} s.</b> On your phone open Settings › Bluetooth and tap
+      <b>${esc(s.host)}</b>. Then turn on Personal Hotspot (iPhone) or Bluetooth tethering (Android: Settings › Hotspot &amp; tethering).`;
+    actions = '<button type="button" data-tether="cancel">Cancel</button>';
+  } else if (t.name) {
+    state = t.connected ? `<span class="ok">Connected to <b>${esc(t.name)}</b>.</span> The sniffer can use its mobile data.`
+      : `Paired with <b>${esc(t.name)}</b>, not connected. Turn on Personal Hotspot (iPhone) or Bluetooth tethering
+         (Android) and keep the phone nearby; the sniffer connects by itself.`;
+    actions = '<button type="button" data-tether="forget">Forget this phone</button>';
+  } else {
+    state = "No phone paired yet. Pair once; afterwards the sniffer connects whenever your phone shares its internet.";
+    actions = '<button type="button" class="primary" data-tether="pair">Pair my phone</button>';
+  }
+  if (t.msg && !t.pairing_left) state += `<p class="small">${esc(t.msg)}</p>`;
+  $("tether-state").innerHTML = state;
+  $("tether-actions").innerHTML = actions;
+  // Watch the pairing window count down, and the phone connect afterwards.
+  if (t.pairing_left || (t.enabled && t.name && !t.connected)) setTimer = setTimeout(loadSettings, t.pairing_left ? 2000 : 8000);
+}
+
+async function loadSettings() {
+  if ($("tab-settings").hidden) return;
+  try { renderSettings(await request("settings")); }
+  catch (err) { $("set-err").textContent = err.message; $("set-err").hidden = false; }
+}
+
+async function settingsAction(op, extra) {
+  $("set-err").hidden = true;
+  try { renderSettings(await request(op, extra)); }
+  catch (err) { $("set-err").textContent = err.message; $("set-err").hidden = false; loadSettings(); }
+}
+
+// ---------- Ask AI sheet ----------
+function setAI(open) {
+  const sheet = $("ai-sheet");
+  sheet.classList.toggle("open", open);
+  sheet.setAttribute("aria-hidden", String(!open));
+  $("ai-backdrop").hidden = !open;
+  $("ai-fab").setAttribute("aria-expanded", String(open));
+  if (open) { $("ai-dot").hidden = true; loadChat(); setTimeout(() => $("ai-input").focus(), 260); }
+}
+
+// ---------- Cabling ----------
+async function loadCabling() {
+  try {
+    const c = await request("cabling");
+    $("panel").innerHTML = c.ports.map((p) =>
+      `<div class="sock ${p.up ? "up" : ""} ${p.unused ? "" : "used"}"><i></i>${esc(p.label)}${p.printed ? "<br>" + esc(p.printed) : ""}</div>`).join("");
+    $("ports").innerHTML = c.ports.filter((p) => !p.unused).map((p) => `
+      <div class="port"><div class="port-head"><b>${esc(p.label)}</b>
+        <span class="tag ${p.up ? "up" : "down"}">${p.up ? "connected" : p.optional ? "not in use" : "no cable"}</span>
+        ${p.optional ? '<span class="tag">optional</span>' : ""}</div>
+        <div>${esc(p.what)}</div><div class="muted small">${esc(p.how)}</div>
+        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</div>`).join("");
+  } catch (err) { $("ports").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+}
+
+// ---------- My network ----------
+async function loadNetwork() {
+  $("net-updated").textContent = "Loading…";
+  try {
+    const d = await request("overview");
+    const i = d.internet;
+    $("net-light").className = "light " + (i.ok ? "ok" : i.ok === false ? "bad" : "");
+    $("net-status").textContent = i.ok ? "Internet is working" : i.ok === false ? "No internet" : "Checking the internet…";
+    $("net-sub").textContent = [i.provider, i.ok && i.ms ? `responds in ${i.ms} ms` : ""].filter(Boolean).join(" · ");
+    $("net-kv").innerHTML = `
+      <div><span class="k">Devices</span><b>${d.devices}</b><span class="muted small">found ${ago(d.scanned)}</span></div>
+      <div><span class="k">Routers</span><b>${d.routers.length}</b><span class="muted small">${esc(d.routers.join(", ")) || "none found"}</span></div>
+      <div><span class="k">Wi-Fi networks nearby</span><b>${d.wifi.networks_heard ?? "?"}</b></div>
+      <div><span class="k">Wi-Fi devices active</span><b>${d.wifi.devices_active ?? "?"}</b></div>`;
+    $("net-problems-card").hidden = !d.problems.length;
+    $("net-problems").innerHTML = d.problems.map((p) => `<li class="${p.level}"><b>${esc(p.title)}</b><div class="muted small">${esc(p.detail)}</div></li>`).join("");
+    const w = d.wifi;
+    $("wifi").innerHTML = (w.other_network ? '<p class="warn small">These Wi-Fi details were measured on a different network. Ask the AI or your installer to measure again.</p>' : "")
+      + (w.your_radios.length ? `<div class="chips">${w.your_radios.map((r) => `<span class="chip">${esc(r.band)} GHz · channel ${esc(r.chan)}${r.width ? " · " + r.width + " MHz" : ""}</span>`).join("")}</div>
+         <p class="muted small">Your router's radios, checked ${ago(w.radios_scanned)}</p>` : '<p class="muted">Not measured yet.</p>')
+      + (w.channels.length ? `<h3>Channel quality</h3><div class="chips">${w.channels.map((c) =>
+          `<span class="chip ${c.verdict === "good" ? "ok" : c.verdict === "problem" ? "bad" : "warn"}" title="${esc(c.why.join("; "))}">${esc(c.band)} GHz ch ${esc(c.channel)}: ${esc(c.verdict)}</span>`).join("")}</div>
+         <p class="muted small">Checked ${ago(w.surveyed)}</p>` : "");
+    $("net-updated").textContent = "Updated " + new Date(d.updated * 1000).toLocaleTimeString();
+  } catch (err) { $("net-updated").textContent = err.message; }
+}
+
+// ---------- Ask AI ----------
+let chatTimer = null;
+function stopChatPoll() { clearTimeout(chatTimer); chatTimer = null; }
+
+function md(text) {
+  // Small, safe Markdown: paragraphs, **bold**, numbered and bulleted lists, `code`.
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = []; let list = null;
+  for (const line of text.split(/\n/)) {
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/);
+    const kind = ol ? "ol" : ul ? "ul" : null;
+    if (kind) {
+      if (list !== kind) { if (list) out.push(`</${list}>`); out.push(`<${kind}>`); list = kind; }
+      out.push(`<li>${inline((ol || ul)[1])}</li>`);
+      continue;
+    }
+    if (list) { out.push(`</${list}>`); list = null; }
+    if (line.trim().startsWith("#")) out.push(`<p><b>${inline(line.replace(/^#+\s*/, ""))}</b></p>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push(`</${list}>`);
+  return out.join("");
+}
+
+let wasRunning = false;
+async function loadChat() {
+  try {
+    const c = await request("chat");
+    const body = $("ai-body"), atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+    $("chat").innerHTML = c.messages.map((m) =>
+      `<div class="msg ${m.role}${m.failed ? " failed" : ""}">${m.role === "assistant" ? md(m.text) : esc(m.text)}</div>`).join("");
+    $("ai-intro").hidden = c.messages.length > 0;
+    const r = c.running, open = $("ai-sheet").classList.contains("open");
+    $("ai-running").hidden = !r;
+    $("ai-send").disabled = !!r;
+    if (r) {
+      $("ai-line").textContent = r.line;
+      $("ai-pct").style.width = r.pct + "%";
+      stopChatPoll();
+      chatTimer = setTimeout(loadChat, 3000);   // keeps going while the sheet is closed
+    } else {
+      stopChatPoll();
+      if (wasRunning && !open) $("ai-dot").hidden = false;   // answer arrived while the user was reading
+    }
+    wasRunning = !!r;
+    if (open && atEnd) body.scrollTop = body.scrollHeight;
+  } catch (err) { $("ai-err").textContent = err.message; $("ai-err").hidden = false; }
+}
+
+async function sendChat() {
+  const message = $("ai-input").value.trim();
+  if (!message) return;
+  $("ai-err").hidden = true;
+  $("ai-send").disabled = true;
+  try {
+    await request("chat_send", { body: { message } });
+    $("ai-input").value = "";
+    $("chat").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(message)}</div>`);
+    $("ai-body").scrollTop = $("ai-body").scrollHeight;
+    loadChat();
+  } catch (err) { $("ai-err").textContent = err.message; $("ai-err").hidden = false; $("ai-send").disabled = false; }
+}
+
+// ---------- wiring ----------
+if (!navigator.bluetooth) { $("no-bt").hidden = false; $("connect").disabled = true; }
+$("connect").addEventListener("click", connect);
+$("pin-ok").addEventListener("click", sendPin);
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") sendPin(); });
+$("disconnect").addEventListener("click", async () => {
+  try { await request("bye"); } catch { /* going anyway */ }
+  link.device?.gatt.disconnect();
+});
+document.querySelectorAll("nav.tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("net-refresh").addEventListener("click", loadNetwork);
+$("ai-send").addEventListener("click", sendChat);
+$("ai-new").addEventListener("click", async () => {
+  if (!confirm("Start a new conversation?")) return;
+  try { await request("chat_new"); loadChat(); } catch (err) { $("ai-err").textContent = err.message; $("ai-err").hidden = false; }
+});
+$("tether-on").addEventListener("change", (e) => settingsAction("settings_set", { body: { tether_enabled: e.target.checked } }));
+$("tether-actions").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tether]");
+  if (!b) return;
+  if (b.dataset.tether === "forget" && !confirm("Forget this phone? You'll have to pair it again.")) return;
+  settingsAction("tether_" + b.dataset.tether);
+});
+$("ai-fab").addEventListener("click", () => setAI(true));
+$("ai-close").addEventListener("click", () => setAI(false));
+$("ai-backdrop").addEventListener("click", () => setAI(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setAI(false); });
+$("ai-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendChat(); });
+</script>
+</body>
+</html>
