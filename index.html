@@ -83,6 +83,10 @@ input, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid v
   background: color-mix(in srgb, var(--accent) 14%, var(--card)); white-space: pre-wrap; }
 .msg.assistant { align-self: stretch; }
 .msg-time { font-size: .74rem; color: var(--muted); margin-top: 6px; }
+.msg.tech { align-self: flex-start; max-width: 92%; padding: 10px 14px; border-radius: 16px 16px 16px 4px;
+  background: var(--card); border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); white-space: pre-wrap; }
+.tech-from { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--ok); margin-bottom: 3px; white-space: normal; }
+.tech-from::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .msg.failed .ans { color: var(--bad); }
 .msg p:first-child { margin-top: 0; } .msg p:last-child { margin-bottom: 0; }
 .msg ol, .msg ul { padding-left: 1.2rem; margin: 6px 0; }
@@ -367,6 +371,7 @@ function onDisconnected() {
   link.pending.clear();
   link.device = null;
   stopChatPoll();
+  clearInterval(quietTimer); quietTimer = null; lastChatKey = "";
   showScreen("connect");
   $("connect-err").textContent = "The connection to the sniffer was lost. Move closer and connect again.";
   $("connect-err").hidden = false;
@@ -406,6 +411,7 @@ function showTab(name) {
   document.querySelectorAll("nav.tabs button").forEach((b) => b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   try { localStorage.setItem("snifferTab", name); } catch { /* storage blocked */ }
   TABS[name]();
+  if (!quietTimer) startQuietChatCheck();   // logged in: watch for technician messages
 }
 
 // ---------- Settings: Bluetooth tethering switch + phone pairing ----------
@@ -544,11 +550,16 @@ async function loadChat() {
     const key = JSON.stringify(c.messages.map((m) => [m.time, m.role]));
     // Re-draw only when the conversation changed, so open "Why" sections and scrolling stay put while polling.
     if (key !== lastChatKey) {
+      const last = c.messages[c.messages.length - 1];
+      // Something new from the technician (or an answer) while the chat was closed: red dot on "Ask AI".
+      if (lastChatKey && last && last.role !== "user" && !$("ai-sheet").classList.contains("open")) $("ai-dot").hidden = false;
       lastChatKey = key;
       $("chat").innerHTML = c.messages.map((m) => m.role === "assistant"
         ? `<div class="msg assistant${m.failed ? " failed" : ""}">${window.SnifferAnswer
             ? SnifferAnswer.render(m.text, m.pictures, { id: "c" + m.time, panel }) : esc(m.text)}
            <div class="msg-time">${ago(m.time)}</div></div>`
+        : m.role === "technician"
+        ? `<div class="msg tech"><div class="tech-from">${esc(m.from || "ASUS support")} · ASUS support</div>${esc(m.text)}<div class="msg-time">${ago(m.time)}</div></div>`
         : `<div class="msg user">${esc(m.text)}</div>`).join("");
     }
     $("ai-intro").hidden = c.messages.length > 0;
@@ -570,6 +581,14 @@ async function loadChat() {
   } catch (err) { $("ai-err").textContent = err.message; $("ai-err").hidden = false; }
 }
 
+
+// While connected, look for technician messages now and then (the sniffer fetches them from ASUS every ~1.5 min).
+let quietTimer = null;
+function startQuietChatCheck() {
+  clearInterval(quietTimer);
+  quietTimer = setInterval(() => { if (link.device && !chatTimer) loadChat(); }, 60000);
+  loadChat();
+}
 async function sendChat() {
   const message = $("ai-input").value.trim();
   if (!message) return;
