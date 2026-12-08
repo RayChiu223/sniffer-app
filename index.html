@@ -24,13 +24,15 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--fg);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
-  padding: 12px 16px; background: var(--accent); color: var(--accent-fg); }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line);
+  padding: 12px 16px; background: var(--card); color: var(--fg); }
 header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
 header .dot { width: 10px; height: 10px; border-radius: 50%; background: #9aa3ae; }
 header .dot.on { background: #4ade80; box-shadow: 0 0 0 3px rgba(74,222,128,.3); }
 main { max-width: 640px; margin: 0 auto; padding: 16px 16px 160px; }   /* room for the tab bar + AI button */
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.card { background: var(--card); border: 1px solid transparent; border-radius: 16px; padding: 18px; margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.04); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .card { border-color: var(--line); box-shadow: none; } }
 h2 { font-size: 1.1rem; margin: 0 0 8px; }
 h3 { font-size: .95rem; margin: 14px 0 6px; }
 p { margin: 6px 0; }
@@ -75,11 +77,13 @@ input, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid v
 .port-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tag { font-size: .75rem; border-radius: 6px; padding: 1px 7px; background: var(--chip); }
 .tag.up { color: var(--ok); } .tag.down { color: var(--bad); }
-.chat { display: flex; flex-direction: column; gap: 10px; }
-.msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; overflow-wrap: anywhere; }
-.msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-fg); border-bottom-right-radius: 4px; }
-.msg.assistant { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
-.msg.failed { border-color: var(--bad); }
+.chat { display: flex; flex-direction: column; gap: 18px; }
+.msg { overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; max-width: 85%; padding: 9px 14px; border-radius: 16px 16px 4px 16px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card)); white-space: pre-wrap; }
+.msg.assistant { align-self: stretch; }
+.msg-time { font-size: .74rem; color: var(--muted); margin-top: 6px; }
+.msg.failed .ans { color: var(--bad); }
 .msg p:first-child { margin-top: 0; } .msg p:last-child { margin-bottom: 0; }
 .msg ol, .msg ul { padding-left: 1.2rem; margin: 6px 0; }
 .progress { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin-top: 6px; }
@@ -92,16 +96,20 @@ input, textarea { font: inherit; width: 100%; padding: 12px; border: 1px solid v
   background: #f87171; border: 2px solid var(--accent); }
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 5; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; max-width: 640px; margin: 0 auto;
-  height: min(85vh, 820px); display: flex; flex-direction: column; background: var(--bg);
+  height: 94vh; height: 94dvh; display: flex; flex-direction: column; background: var(--bg);
   border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.3);
   transform: translateY(105%); transition: transform .25s ease; visibility: hidden; }
 .sheet.open { transform: none; visibility: visible; }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { flex: 1; margin: 0; }
 .small-btn { padding: 6px 12px; font-size: .88rem; }
-.sheet-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sheet-body { flex: 1; overflow-y: auto; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
 .sheet-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
-.sheet-foot textarea { min-height: 64px; resize: none; }
+.sheet-foot textarea { min-height: 48px; max-height: 30vh; resize: none; margin: 0; border-radius: 14px; field-sizing: content; }
+.composer { display: flex; gap: 8px; align-items: flex-end; }
+.composer button { height: 48px; border-radius: 14px; flex: none; }
+.try-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.try { border-radius: 999px; padding: 7px 14px; font-size: .9rem; color: var(--accent); background: var(--card); }
 .sheet-foot .row { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
 nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--card);
@@ -208,22 +216,31 @@ ul.plain { padding-left: 1.1rem; margin: 6px 0; }
 <section id="ai-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ai-title" aria-hidden="true">
   <div class="sheet-head">
     <h2 id="ai-title">Ask the AI</h2>
-    <button type="button" id="ai-new" class="small-btn">New</button>
+    <button type="button" id="ai-new" class="small-btn">+ New</button>
     <button type="button" id="ai-close" class="small-btn" aria-label="Close">✕</button>
   </div>
   <div class="sheet-body" id="ai-body">
-    <p class="muted" id="ai-intro">Describe what's wrong in your own words, e.g. “Video calls freeze in the bedroom”. The AI
-      looks at what the sniffer measures right now and tells you what you can change. You can close this and keep
-      reading while it works.</p>
+    <div id="ai-intro">
+      <p class="muted">Tell us what's wrong in your own words. The AI checks your network right now and gives you
+        simple steps with pictures. You can close this while it works.</p>
+      <div class="try-row">
+        <button type="button" class="try" data-try="Video calls freeze in the bedroom.">Video calls freeze</button>
+        <button type="button" class="try" data-try="The internet is slow in the evenings.">Slow in the evenings</button>
+        <button type="button" class="try" data-try="Wi-Fi keeps dropping for a few seconds.">Wi-Fi keeps dropping</button>
+      </div>
+    </div>
     <div class="chat" id="chat"></div>
     <div id="ai-running" hidden>
+      <div class="msg user" id="ai-q" style="margin: 0 0 12px auto; width: fit-content"></div>
       <div class="muted small" id="ai-line">Working…</div>
       <div class="progress"><span id="ai-pct" style="width:5%"></span></div>
     </div>
   </div>
   <div class="sheet-foot">
-    <textarea id="ai-input" placeholder="What's the problem?" aria-label="Your question"></textarea>
-    <div class="row"><button type="button" class="primary" id="ai-send">Send</button></div>
+    <div class="composer">
+      <textarea id="ai-input" rows="1" placeholder="What's the problem?" aria-label="Your question"></textarea>
+      <button type="button" class="primary" id="ai-send">Send</button>
+    </div>
     <p class="err" id="ai-err" hidden></p>
   </div>
 </section>
@@ -234,6 +251,7 @@ ul.plain { padding-left: 1.1rem; margin: 6px 0; }
   <button type="button" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Settings</button>
 </nav>
 
+<script src="answer.js"></script>
 <script>
 "use strict";
 // Talks to the sniffer's Bluetooth service (deploy/sniffer-ble-link): JSON requests and answers in frames of
@@ -509,38 +527,36 @@ async function loadNetwork() {
 let chatTimer = null;
 function stopChatPoll() { clearTimeout(chatTimer); chatTimer = null; }
 
-function md(text) {
-  // Small, safe Markdown: paragraphs, **bold**, numbered and bulleted lists, `code`.
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
-  const out = []; let list = null;
-  for (const line of text.split(/\n/)) {
-    const ol = line.match(/^\s*\d+[.)]\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/);
-    const kind = ol ? "ol" : ul ? "ul" : null;
-    if (kind) {
-      if (list !== kind) { if (list) out.push(`</${list}>`); out.push(`<${kind}>`); list = kind; }
-      out.push(`<li>${inline((ol || ul)[1])}</li>`);
-      continue;
-    }
-    if (list) { out.push(`</${list}>`); list = null; }
-    if (line.trim().startsWith("#")) out.push(`<p><b>${inline(line.replace(/^#+\s*/, ""))}</b></p>`);
-    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
-  }
-  if (list) out.push(`</${list}>`);
-  return out.join("");
+// AI answers are drawn by answer.js (shared with the technician dashboard): a summary, step cards with
+// pictures (tap a step's number to tick it off), and a collapsed "Why".
+let panel = null;   // the sniffer's sockets, for "which port" pictures
+async function ensurePanel() {
+  if (panel) return;
+  try { panel = (await request("cabling")).ports.map((p) => ({ label: p.label, kind: p.kind })); } catch { panel = []; }
 }
 
-let wasRunning = false;
+let wasRunning = false, lastChatKey = "";
 async function loadChat() {
   try {
     const c = await request("chat");
+    if (c.messages.some((m) => m.pictures && m.pictures.some((p) => p.type === "port"))) await ensurePanel();
     const body = $("ai-body"), atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
-    $("chat").innerHTML = c.messages.map((m) =>
-      `<div class="msg ${m.role}${m.failed ? " failed" : ""}">${m.role === "assistant" ? md(m.text) : esc(m.text)}</div>`).join("");
+    const key = JSON.stringify(c.messages.map((m) => [m.time, m.role]));
+    // Re-draw only when the conversation changed, so open "Why" sections and scrolling stay put while polling.
+    if (key !== lastChatKey) {
+      lastChatKey = key;
+      $("chat").innerHTML = c.messages.map((m) => m.role === "assistant"
+        ? `<div class="msg assistant${m.failed ? " failed" : ""}">${window.SnifferAnswer
+            ? SnifferAnswer.render(m.text, m.pictures, { id: "c" + m.time, panel }) : esc(m.text)}
+           <div class="msg-time">${ago(m.time)}</div></div>`
+        : `<div class="msg user">${esc(m.text)}</div>`).join("");
+    }
     $("ai-intro").hidden = c.messages.length > 0;
     const r = c.running, open = $("ai-sheet").classList.contains("open");
     $("ai-running").hidden = !r;
     $("ai-send").disabled = !!r;
     if (r) {
+      $("ai-q").textContent = r.question;
       $("ai-line").textContent = r.line;
       $("ai-pct").style.width = r.pct + "%";
       stopChatPoll();
@@ -562,7 +578,6 @@ async function sendChat() {
   try {
     await request("chat_send", { body: { message } });
     $("ai-input").value = "";
-    $("chat").insertAdjacentHTML("beforeend", `<div class="msg user">${esc(message)}</div>`);
     $("ai-body").scrollTop = $("ai-body").scrollHeight;
     loadChat();
   } catch (err) { $("ai-err").textContent = err.message; $("ai-err").hidden = false; $("ai-send").disabled = false; }
@@ -590,6 +605,10 @@ $("tether-actions").addEventListener("click", (e) => {
   if (!b) return;
   if (b.dataset.tether === "forget" && !confirm("Forget this phone? You'll have to pair it again.")) return;
   settingsAction("tether_" + b.dataset.tether);
+});
+$("ai-intro").addEventListener("click", (e) => {
+  const t = e.target.closest(".try");
+  if (t) { $("ai-input").value = t.dataset.try; $("ai-input").focus(); }
 });
 $("ai-fab").addEventListener("click", () => setAI(true));
 $("ai-close").addEventListener("click", () => setAI(false));
